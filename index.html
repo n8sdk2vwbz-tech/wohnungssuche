@@ -79,6 +79,10 @@ tr.out{opacity:.55}
 .ter.past .d{background:var(--mut)}
 .ter .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:600px){.ter{grid-template-columns:76px minmax(0,1fr)}.ter .acts{grid-column:1/-1;justify-content:flex-start}}
+.dlghead{display:flex;align-items:center;gap:10px;position:sticky;top:-16px;z-index:2;background:var(--bg);margin:-4px 0 8px;padding:4px 0}
+.dlghead h2{margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xbtn{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--sup);color:inherit;font-size:17px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.xbtn:hover{filter:brightness(1.2)}
 #ov{position:fixed;inset:0;background:#0a0d1acc;display:none;z-index:10;overflow:auto;padding:16px}
 #ov.on{display:block}
 .dlg{background:var(--bg);max-width:860px;margin:0 auto;border-radius:18px;padding:20px;box-shadow:0 20px 60px #0006}
@@ -517,7 +521,7 @@ function openForm(d){
   draft=JSON.parse(JSON.stringify(d));
   const isNew=!items.some(x=>x.id===draft.id);
   const link=safeUrl(draft.url);
-  $('dlg').innerHTML=`<h2 id="dlgT">${isNew?'Neue Wohnung':esc(draft.titel||'Wohnung')}</h2>
+  $('dlg').innerHTML=`<div class="dlghead"><button type="button" class="xbtn" id="xBtn" aria-label="Schließen" title="Schließen">✕</button><h2 id="dlgT">${isNew?'Neue Wohnung':esc(draft.titel||'Wohnung')}</h2></div>
   ${link?`<a href="${esc(link)}" target="_blank" rel="noopener">Inserat öffnen ↗</a>`:''}
   <p class="s" style="margin:6px 0 0">Alle Felder sind änderbar – falls etwas falsch erkannt wurde, einfach überschreiben.</p>
   <div id="whx"></div>
@@ -611,7 +615,7 @@ function renderEntf(){
   const e=$('entf');if(!e||!draft)return;
   const d=draft.entf;
   if(inArtifact){e.innerHTML='<div class="msg">Entfernungen gibt es in der Web-App.</div>';return}
-  e.innerHTML=d?`<div class="dist">${ZIELE.map(z=>d[z.k]?`<div><b>${d[z.k].min} Min.</b><span>${esc(fmtKm(d[z.k].m))} zu Fuß</span><span class="s">zur ${esc(z.lang)}</span><a href="https://www.google.com/maps/dir/?api=1&origin=${d.lat},${d.lon}&destination=${z.lat},${z.lon}&travelmode=walking" target="_blank" rel="noopener">Route ↗</a></div>`:'').join('')}</div>
+  e.innerHTML=d?`<div class="dist">${ZIELE.map(z=>d[z.k]?`<div><b>${d[z.k].min} Min.</b><span>${esc(fmtKm(d[z.k].m))} zu Fuß</span><span class="s">${z.k==='jak'?'zum':'zur'} ${esc(z.lang)}</span><a href="https://www.google.com/maps/dir/?api=1&origin=${d.lat},${d.lon}&destination=${z.lat},${z.lon}&travelmode=walking" target="_blank" rel="noopener">Route ↗</a></div>`:'').join('')}</div>
    <div class="msg">${d.genau?'':'Ungefähr – genaue Adresse unbekannt, gerechnet ab Bezirk/PLZ. '}Gehzeit bei ${GEH} km/h${ZIELE.some(z=>d[z.k]?.luft)?' (teils geschätzt, Route nicht verfügbar)':''}.</div>`
    :'<div class="msg">Noch nicht berechnet – Adresse oder PLZ eintragen und auf „Berechnen“ tippen.</div>';
 }
@@ -661,7 +665,7 @@ $('termine').addEventListener('click',e=>{
 $('sync').addEventListener('click',openSettings);
 $('ov').addEventListener('click',async e=>{
   const t=e.target;
-  if(t.id==='ov'||t.id==='cancelBtn'){closeForm();return}
+  if(t.id==='ov'||t.id==='cancelBtn'||t.closest('#xBtn')){closeForm();return}
   if(!draft){await settingsClick(t);return}
   const r=t.closest('[data-r]');if(r){readForm();const n=+r.dataset.r;draft.bewertung=draft.bewertung===n?0:n;document.querySelectorAll('.rate button').forEach(b=>b.classList.toggle('on',+b.dataset.r<=draft.bewertung));return}
   const df=t.closest('[data-delf]');if(df){draft.expose.splice(+df.dataset.delf,1);renderFiles();return}
