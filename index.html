@@ -114,9 +114,9 @@ legend{font-weight:800;padding:0 6px}
 <body>
 <header><div class="wrap">
 <h1>Wohnungssuche</h1>
-<p>willhaben-Link einfügen – Lage, Art und Titel werden erkannt. Anzeigentext oder Exposé dazu, und Preis, Fläche und Kontakt füllen sich aus.</p>
+<p>Link von willhaben, ImmoScout24 oder einem anderen Immobilienportal einfügen – Preis, Fläche, Kontakt und Fotos werden übernommen. Exposés und Notizen dazu, Besichtigungen im Blick.</p>
 <form class="add" id="addForm">
-<input id="addUrl" type="url" inputmode="url" placeholder="https://www.willhaben.at/iad/immobilien/d/…" aria-label="Link zum Inserat">
+<input id="addUrl" type="url" inputmode="url" placeholder="Link zum Inserat (willhaben, ImmoScout24, …)" aria-label="Link zum Inserat">
 <button class="pri" type="submit">Hinzufügen</button>
 <button class="ghost" type="button" id="addManual">Ohne Link</button>
 </form>
@@ -559,18 +559,20 @@ function renderExtra(){
 async function fetchWH(url){
   if(!SUPA_URL||inArtifact)return null;
   let tok=SUPA_KEY;try{if(sb){const{data}=await sb.auth.getSession();if(data.session)tok=data.session.access_token}}catch{}
-  const r=await fetch(SUPA_URL+'/functions/v1/willhaben?url='+encodeURIComponent(url),{headers:{apikey:SUPA_KEY,Authorization:'Bearer '+tok}});
+  const r=await fetch(SUPA_URL+'/functions/v1/inserat?url='+encodeURIComponent(url),{headers:{apikey:SUPA_KEY,Authorization:'Bearer '+tok}});
   const o=await r.json().catch(()=>({}));if(!r.ok)throw new Error(o.error||o.message||('Fehler '+r.status));return o;
 }
 async function loadWH(url){
-  if(!SUPA_URL||inArtifact||!/willhaben\.at/.test(url))return false;
-  const id=draft?.id;$('parseMsg').textContent='Lade Daten von willhaben …';
+  if(!SUPA_URL||inArtifact||!/^https:\/\//.test(url))return false;
+  const host=(()=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return'dem Portal'}})();
+  const id=draft?.id;$('parseMsg').textContent='Lade Daten von '+host+' …';
   try{const o=await fetchWH(url);if(!o||!draft||draft.id!==id)return false;
-    readForm();const n=applyFields(o,true);
+    readForm();let n=applyFields(o,true);
+    if(o.text){n+=applyFields(parseText(o.text),false);const ta=$('f-text');if(ta&&!ta.value.trim())ta.value=o.text.slice(0,14000)}
     for(const k of['bilder','geo','beschreibung'])if(o[k])draft[k]=o[k];
     renderExtra();
-    $('parseMsg').textContent=n+' Felder von willhaben übernommen'+(o.online===false?' – Achtung: Inserat ist nicht mehr online':'')+'. Alles änderbar – bitte kurz prüfen.';return true}
-  catch(e){$('parseMsg').textContent='willhaben-Daten nicht abrufbar ('+(e instanceof TypeError?'keine Verbindung':e.message)+'). Text einfügen und „Auslesen“ nutzen.';return false}
+    $('parseMsg').textContent=n?n+' Felder von '+(o.portal||host)+' übernommen'+(o.quelle==='allgemein'?' (aus dem Seitentext erkannt – bitte genauer prüfen; bei Lücken hilft „Prompt für ChatGPT / Gemini“)':'')+(o.online===false?' – Achtung: Inserat ist nicht mehr online':'')+'. Alles änderbar.':'Auf '+(o.portal||host)+' wurden keine Eckdaten gefunden. Der Seitentext steht oben – „Prompt für ChatGPT / Gemini kopieren“ hilft weiter.';return n>0}
+  catch(e){$('parseMsg').textContent=(e instanceof TypeError?'Keine Verbindung zum Abruf-Dienst.':e.message)+(/blockiert|Bot-Prüfung/.test(e.message)?'':' – Text einfügen und „Auslesen“ nutzen.');return false}
 }
 function closeForm(){$('ov').classList.remove('on');document.body.style.overflow='';draft=null}
 function applyFields(o,overwrite){
@@ -591,7 +593,7 @@ $('addForm').addEventListener('submit',e=>{
   if(dup){toast('Diese Wohnung ist schon in der Liste.');openForm(dup);return}
   const w={id,status:'Neu',bewertung:0,expose:[],erstellt:Date.now(),...p};delete w.adId;delete w.ort;
   $('addUrl').value='';openForm(w);
-  if(SUPA_URL&&!inArtifact&&/willhaben\.at/.test(p.url)){loadWH(p.url);return}
+  if(SUPA_URL&&!inArtifact){loadWH(p.url);return}
   $('parseMsg').textContent=p.titel||p.bezirk?'Aus dem Link erkannt: '+[p.art,p.plz,p.bezirk,p.titel].filter(Boolean).join(' · ')+'. Füge den Anzeigentext ein, um Preis und Kontakt zu übernehmen.':'Füge den Anzeigentext ein, um die Eckdaten zu übernehmen.';
 });
 $('addManual').addEventListener('click',()=>openForm({id:newId(),status:'Neu',art:'Miete',bewertung:0,expose:[],erstellt:Date.now()}));
