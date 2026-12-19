@@ -478,6 +478,7 @@ function render(){
    <div><b>${next?next[0].getDate()+'.'+(next[0].getMonth()+1)+'. '+pad(next[0].getHours())+':'+pad(next[0].getMinutes()):'–'}</b><span>${next?'nächste: '+esc(next[1].titel||next[1].adresse||''):'nächster Termin'}</span></div>
    <div><b>${avg?eur(Math.round(avg*100)/100):'–'}</b><span>Ø Preis pro m²</span></div>`;
   renderTermine();
+  queueFill();
 }
 
 /* ---------- Termine ---------- */
@@ -619,10 +620,28 @@ function renderEntf(){
    <div class="msg">${d.genau?'':'Ungefähr – genaue Adresse unbekannt, gerechnet ab Bezirk/PLZ. '}Gehzeit bei ${GEH} km/h${ZIELE.some(z=>d[z.k]?.luft)?' (teils geschätzt, Route nicht verfügbar)':''}.</div>`
    :'<div class="msg">Noch nicht berechnet – Adresse oder PLZ eintragen und auf „Berechnen“ tippen.</div>';
 }
+const entfKeyOf=w=>[w.adresse,w.plz,w.bezirk,w.geo].join('|');
+// fehlende Entfernungen im Hintergrund nachrechnen (nacheinander, schont OpenStreetMap)
+let fillT=0,filling=false;const entfTried=new Set();
+function queueFill(){if(inArtifact)return;clearTimeout(fillT);fillT=setTimeout(fillEntf,2500)}
+async function fillEntf(){
+  if(filling||inArtifact)return;filling=true;
+  try{for(;;){
+    const w=items.find(x=>!entfTried.has(x.id)&&(x.adresse||x.plz||geoOk(x.geo))&&(!x.entf||(x.entfKey&&x.entfKey!==entfKeyOf(x))));
+    if(!w)break;entfTried.add(w.id);
+    let d=null;try{d=await entfernungen(w)}catch{}
+    const cur=items.find(x=>x.id===w.id);
+    if(d&&cur){const c=JSON.parse(JSON.stringify(cur));c.entf=d;c.entfKey=entfKeyOf(c);await save(c);if(draft&&draft.id===c.id){draft.entf=d;draft.entfKey=c.entfKey;renderEntf()}}
+    await new Promise(r=>setTimeout(r,1500));
+  }}finally{filling=false}
+}
 async function calcEntf(silent){
   readForm();const id=draft.id;const b=$('entfBtn');if(b)b.disabled=true;
   if(!silent&&$('entf'))$('entf').innerHTML='<div class="msg">Berechne …</div>';
-  try{const d=await entfernungen(draft);if(draft&&draft.id===id){if(d)draft.entf=d;else if(!silent)toast('Ort nicht gefunden – Adresse/PLZ prüfen');renderEntf()}}
+  const key=entfKeyOf(draft);
+  try{const d=await entfernungen(draft);
+    if(d){const it=items.find(x=>x.id===id);if(it){const c=JSON.parse(JSON.stringify(it));c.entf=d;c.entfKey=key;await save(c)}}
+    if(draft&&draft.id===id){if(d){draft.entf=d;draft.entfKey=key}else if(!silent)toast('Ort nicht gefunden – Adresse/PLZ prüfen');renderEntf()}}
   catch{if(!silent)toast('Entfernung konnte nicht berechnet werden')}
   if(b)b.disabled=false;
 }
@@ -692,7 +711,7 @@ $('ov').addEventListener('click',async e=>{
     catch(er){$('parseMsg').textContent=er.code==='not_granted'?'Claude wurde nicht erlaubt.':er.code==='rate_limited'?'Gerade zu viele Anfragen – gleich nochmal.':'Auslesen fehlgeschlagen.';if(er.code==='not_granted')t.classList.add('hidden')}
     t.disabled=false;return}
   if(t.id==='saveBtn'){const w=readForm();delete w._text;
-    const key=[w.adresse,w.plz,w.bezirk,w.geo].join('|');
+    const key=entfKeyOf(w);
     if(!inArtifact&&(w.adresse||w.plz||w.geo)&&(!w.entf||w.entfKey!==key)){t.disabled=true;t.textContent='Berechne Entfernungen …';try{const d=await Promise.race([entfernungen(w),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){w.entf=d;w.entfKey=key}}catch{}}
     else if(w.entf&&!w.entfKey)w.entfKey=key;if(!w.titel)w.titel=w.adresse||'Wohnung';if(w.termin&&(w.status==='Neu'||w.status==='Angefragt'))w.status='Termin';closeForm();await save(w);toast('Gespeichert');return}
   if(t.id==='delBtn'){if(t.dataset.sure){const id=draft.id;closeForm();await removeItem(id);toast('Gelöscht')}else{t.dataset.sure=1;t.textContent='Wirklich löschen?';t.style.color='var(--acc)'}return}
