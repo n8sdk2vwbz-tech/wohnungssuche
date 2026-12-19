@@ -106,6 +106,9 @@ legend{font-weight:800;padding:0 6px}
 .gal a{flex:none;scroll-snap-align:start}.gal img{height:150px;width:auto;max-width:260px;object-fit:cover;border-radius:10px;display:block}
 .desc{white-space:pre-wrap;font-size:15px;max-height:320px;overflow:auto;padding:8px 0}
 .wcell{display:flex;gap:10px;align-items:flex-start;min-width:240px}.th{width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none}
+.dist{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
+.dist>div{background:var(--sup);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.dist b{font-size:24px;line-height:1.1}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:20;max-width:90vw}
 .hidden{display:none!important}
 @media(prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover{filter:brightness(1.07)}}
@@ -434,8 +437,8 @@ async function claudeRead(text,imgs){
 
 /* ---------- Übersicht ---------- */
 const COLS=[
- ['bewertung','★'],['status','Status'],['titel','Wohnung'],['bezirk','Lage'],['preis','Preis'],['flaeche','m²'],['qm','€/m²'],['zimmer','Zi.'],['freiAb','Frei ab'],['kontakt','Kontakt'],['termin','Besichtigung']];
-function val(w,k){return k==='qm'?qm(w):k==='status'?STATUS.indexOf(w.status||'Neu'):k==='termin'?(pdt(w.termin)?.getTime()??null):w[k]}
+ ['bewertung','★'],['status','Status'],['titel','Wohnung'],['bezirk','Lage'],['preis','Preis'],['flaeche','m²'],['qm','€/m²'],['zimmer','Zi.'],['uni','Uni'],['jak','Jakomini'],['freiAb','Frei ab'],['kontakt','Kontakt'],['termin','Besichtigung']];
+function val(w,k){return k==='uni'||k==='jak'?(w.entf?.[k]?.min??null):k==='qm'?qm(w):k==='status'?STATUS.indexOf(w.status||'Neu'):k==='termin'?(pdt(w.termin)?.getTime()??null):w[k]}
 function filtered(){
   const q=$('q').value.trim().toLowerCase(),hide=$('hideOut').value==='1';
   let r=items.filter(w=>(!hide||w.status!=='Absage'||statusF.has('Absage'))&&(!statusF.size||statusF.has(w.status||'Neu'))&&(!q||[w.titel,w.adresse,w.bezirk,w.plz,w.kontakt,w.firma,w.notizen].join(' ').toLowerCase().includes(q)));
@@ -455,6 +458,7 @@ function render(){
    <td class="n">${w.flaeche?esc(w.flaeche.toLocaleString('de-AT')):''}</td>
    <td class="n">${qm(w)?eur(Math.round(qm(w)*100)/100):''}</td>
    <td class="n">${w.zimmer?esc(w.zimmer.toLocaleString('de-AT')):''}</td>
+   ${ZIELE.map(z=>`<td class="n">${w.entf?.[z.k]?`${w.entf[z.k].min} Min.<div class="s">${esc(fmtKm(w.entf[z.k].m))}${w.entf.genau?'':' ~'}</div>`:''}</td>`).join('')}
    <td>${esc(w.freiAb||'')}</td>
    <td>${esc(w.kontakt||w.firma||'')}<div class="s">${esc(w.tel||w.email||'')}</div></td>
    <td>${esc(fmtTermin(w.termin))}</td></tr>`).join('');
@@ -529,6 +533,7 @@ function openForm(d){
    </details>
   </fieldset>
   ${FORM.map(([n,fs])=>`<fieldset><legend>${n}</legend><div class="grid">${fs.map(field).join('')}</div>${n==='Inserat'?`<div class="row"><button type="button" class="ghost" id="relink">Daten aus Link neu laden</button></div>`:''}${n==='Kontakt'?`<div class="contact" id="cLinks"></div>`:''}</fieldset>`).join('')}
+  <fieldset><legend>Entfernungen</legend><div id="entf"></div><div class="row"><button type="button" class="ghost" id="entfBtn">Berechnen</button></div></fieldset>
   <fieldset><legend>Exposés & Fotos</legend>
    ${canUpload()?`<label>PDF oder Bilder hinzufügen<input id="f-files" type="file" multiple accept="application/pdf,image/*"></label>`:'<div class="msg">Für Exposé-Uploads erst den Sync einrichten (oben rechts).</div>'}
    <div class="files" id="files"></div><div class="msg" id="fileMsg"></div>
@@ -536,7 +541,7 @@ function openForm(d){
   <fieldset><legend>Notizen</legend><textarea id="f-notizen" placeholder="Eindruck, Lärm, Lichteinfall, offene Fragen …">${esc(draft.notizen||'')}</textarea></fieldset>
   <div class="row" style="margin-top:16px"><button class="pri" id="saveBtn">Speichern</button><button class="ghost" id="cancelBtn">Abbrechen</button><span style="flex:1"></span>${isNew?'':`<button class="ghost" id="delBtn">Löschen</button>`}</div>`;
   $('ov').classList.add('on');document.body.style.overflow='hidden';
-  renderFiles();renderContact();renderExtra();
+  renderFiles();renderContact();renderExtra();renderEntf();
   $('ov').scrollTop=0;
 }
 function renderContact(){const e=$('cLinks');if(!e)return;const t=$('f-tel').value,m=$('f-email').value;
@@ -571,9 +576,51 @@ async function loadWH(url){
     readForm();let n=applyFields(o,true);
     if(o.text){const pt=parseText(o.text);n+=applyFields(pt,false);if(pt.art&&!o.art&&$('f-art'))$('f-art').value=pt.art;const ta=$('f-text');if(ta&&!ta.value.trim())ta.value=o.text.slice(0,14000)}
     for(const k of['bilder','geo','beschreibung'])if(o[k])draft[k]=o[k];
-    renderExtra();
+    renderExtra();draft.entf=null;calcEntf(true);
     $('parseMsg').textContent=n?n+' Felder von '+(o.portal||host)+' übernommen'+(o.quelle==='allgemein'?' (aus dem Seitentext erkannt – bitte genauer prüfen; bei Lücken hilft „Prompt für ChatGPT / Gemini“)':'')+(o.online===false?' – Achtung: Inserat ist nicht mehr online':'')+'. Alles änderbar.':'Auf '+(o.portal||host)+' wurden keine Eckdaten gefunden. Der Seitentext steht oben – „Prompt für ChatGPT / Gemini kopieren“ hilft weiter.';return n>0}
   catch(e){$('parseMsg').textContent=(e instanceof TypeError?'Keine Verbindung zum Abruf-Dienst.':e.message)+(/blockiert|Bot-Prüfung/.test(e.message)?'':' – Text einfügen und „Auslesen“ nutzen.');return false}
+}
+/* ---------- Entfernungen (OpenStreetMap) ---------- */
+const ZIELE=[{k:'uni',n:'Uni Graz',lang:'Karl-Franzens-Universität (Hauptgebäude)',lat:47.077724,lon:15.4494833},{k:'jak',n:'Jakominiplatz',lang:'Jakominiplatz',lat:47.0673765,lon:15.4435194}];
+const GEH=5; // km/h
+const geoOk=g=>/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(g||'');
+const fmtKm=m=>(m/1000).toLocaleString('de-AT',{maximumFractionDigits:1,minimumFractionDigits:1})+' km';
+const gehMin=m=>Math.max(1,Math.round(m/1000/GEH*60));
+const hav=(a,b,c,d)=>{const R=6371e3,t=x=>x*Math.PI/180,x=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+async function geocode(w){
+  if(geoOk(w.geo)){const[a,b]=w.geo.split(',').map(Number);return{lat:a,lon:b,genau:true}}
+  const q=[w.adresse,[w.plz,w.bezirk].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  if(!q)return null;
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at&q='+encodeURIComponent(q+', Österreich'));
+  const d=(await r.json())[0];if(!d)return null;
+  return{lat:+d.lat,lon:+d.lon,genau:/\d/.test(w.adresse||'')};
+}
+async function entfernungen(w){
+  if(inArtifact)return null;
+  const p=await geocode(w);if(!p)return null;
+  const out={genau:p.genau,lat:p.lat,lon:p.lon,ts:Date.now()};
+  for(const z of ZIELE){
+    let m=null;
+    try{const r=await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${p.lon},${p.lat};${z.lon},${z.lat}?overview=false`);const j=await r.json();m=j.routes?.[0]?.distance??null}catch{}
+    const luft=m==null;if(luft)m=hav(p.lat,p.lon,z.lat,z.lon)*1.3;
+    out[z.k]={m:Math.round(m),min:gehMin(m),luft};
+  }
+  return out;
+}
+function renderEntf(){
+  const e=$('entf');if(!e||!draft)return;
+  const d=draft.entf;
+  if(inArtifact){e.innerHTML='<div class="msg">Entfernungen gibt es in der Web-App.</div>';return}
+  e.innerHTML=d?`<div class="dist">${ZIELE.map(z=>d[z.k]?`<div><b>${d[z.k].min} Min.</b><span>${esc(fmtKm(d[z.k].m))} zu Fuß</span><span class="s">zur ${esc(z.lang)}</span><a href="https://www.google.com/maps/dir/?api=1&origin=${d.lat},${d.lon}&destination=${z.lat},${z.lon}&travelmode=walking" target="_blank" rel="noopener">Route ↗</a></div>`:'').join('')}</div>
+   <div class="msg">${d.genau?'':'Ungefähr – genaue Adresse unbekannt, gerechnet ab Bezirk/PLZ. '}Gehzeit bei ${GEH} km/h${ZIELE.some(z=>d[z.k]?.luft)?' (teils geschätzt, Route nicht verfügbar)':''}.</div>`
+   :'<div class="msg">Noch nicht berechnet – Adresse oder PLZ eintragen und auf „Berechnen“ tippen.</div>';
+}
+async function calcEntf(silent){
+  readForm();const id=draft.id;const b=$('entfBtn');if(b)b.disabled=true;
+  if(!silent&&$('entf'))$('entf').innerHTML='<div class="msg">Berechne …</div>';
+  try{const d=await entfernungen(draft);if(draft&&draft.id===id){if(d)draft.entf=d;else if(!silent)toast('Ort nicht gefunden – Adresse/PLZ prüfen');renderEntf()}}
+  catch{if(!silent)toast('Entfernung konnte nicht berechnet werden')}
+  if(b)b.disabled=false;
 }
 function closeForm(){$('ov').classList.remove('on');document.body.style.overflow='';draft=null}
 function applyFields(o,overwrite){
@@ -623,6 +670,7 @@ $('ov').addEventListener('click',async e=>{
   if(t.id==='relink'){const pl=parseLink($('f-url').value||'');if(!pl){$('parseMsg').textContent='Der Link ist ungültig.';return}
     if(await loadWH(pl.url))return;
     const n=applyFields(pl,true);toast(n?n+' Felder aus dem Link neu gesetzt':'Aus diesem Link ließ sich nichts erkennen');return}
+  if(t.id==='entfBtn'){calcEntf(false);return}
   if(t.id==='aiCopy'){const tx=$('f-text').value.trim();
     try{await navigator.clipboard.writeText(aiPrompt(tx));$('parseMsg').textContent=(tx?'Prompt mit Anzeigentext kopiert.':'Prompt kopiert – häng in ChatGPT/Gemini das Exposé (PDF/Foto) oder den Link an.')+' Dort einfügen, Antwort unten einfügen.'}
     catch{$('parseMsg').textContent='Kopieren nicht erlaubt.'}
@@ -639,7 +687,10 @@ $('ov').addEventListener('click',async e=>{
     try{const o=await claudeRead(tx,imgs);const n=applyFields(o||{},true);$('parseMsg').textContent=n+' Felder von Claude übernommen. Bitte kurz prüfen.'}
     catch(er){$('parseMsg').textContent=er.code==='not_granted'?'Claude wurde nicht erlaubt.':er.code==='rate_limited'?'Gerade zu viele Anfragen – gleich nochmal.':'Auslesen fehlgeschlagen.';if(er.code==='not_granted')t.classList.add('hidden')}
     t.disabled=false;return}
-  if(t.id==='saveBtn'){const w=readForm();delete w._text;if(!w.titel)w.titel=w.adresse||'Wohnung';if(w.termin&&(w.status==='Neu'||w.status==='Angefragt'))w.status='Termin';closeForm();await save(w);toast('Gespeichert');return}
+  if(t.id==='saveBtn'){const w=readForm();delete w._text;
+    const key=[w.adresse,w.plz,w.bezirk,w.geo].join('|');
+    if(!inArtifact&&(w.adresse||w.plz||w.geo)&&(!w.entf||w.entfKey!==key)){t.disabled=true;t.textContent='Berechne Entfernungen …';try{const d=await Promise.race([entfernungen(w),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){w.entf=d;w.entfKey=key}}catch{}}
+    else if(w.entf&&!w.entfKey)w.entfKey=key;if(!w.titel)w.titel=w.adresse||'Wohnung';if(w.termin&&(w.status==='Neu'||w.status==='Angefragt'))w.status='Termin';closeForm();await save(w);toast('Gespeichert');return}
   if(t.id==='delBtn'){if(t.dataset.sure){const id=draft.id;closeForm();await removeItem(id);toast('Gelöscht')}else{t.dataset.sure=1;t.textContent='Wirklich löschen?';t.style.color='var(--acc)'}return}
 });
 $('ov').addEventListener('input',e=>{if(e.target.id==='f-tel'||e.target.id==='f-email')renderContact()});
@@ -654,8 +705,8 @@ $('ov').addEventListener('change',async e=>{
 addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeForm()});
 
 /* ---------- Export ---------- */
-function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Netto €','Betriebskosten €','Heizkosten €','€/m²','Fläche m²','Zimmer','Stock','Frei ab','Befristung','Heizung','Freifläche','HWB','Lift','Bauart','Baujahr','Extras','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
- ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.netto??'',w.bk??'',w.heizkosten??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.stock||'',w.freiAb||'',w.befristung||'',w.heizung||'',w.freiflaeche||'',w.hwb||'',w.lift||'',w.bauart||'',w.baujahr||'',w.extras||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
+function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Netto €','Betriebskosten €','Heizkosten €','€/m²','Fläche m²','Zimmer','Uni Graz Min. zu Fuß','Uni Graz km','Jakominiplatz Min. zu Fuß','Jakominiplatz km','Stock','Frei ab','Befristung','Heizung','Freifläche','HWB','Lift','Bauart','Baujahr','Extras','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
+ ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.netto??'',w.bk??'',w.heizkosten??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.entf?.uni?.min??'',w.entf?.uni?(Math.round(w.entf.uni.m/100)/10):'',w.entf?.jak?.min??'',w.entf?.jak?(Math.round(w.entf.jak.m/100)/10):'',w.stock||'',w.freiAb||'',w.befristung||'',w.heizung||'',w.freiflaeche||'',w.hwb||'',w.lift||'',w.bauart||'',w.baujahr||'',w.extras||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
 const loadX=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 $('xlsx').addEventListener('click',async()=>{
   if(!downloads){toast('Download ist hier nicht verfügbar – nutze „Als Tabelle kopieren“.');return}
