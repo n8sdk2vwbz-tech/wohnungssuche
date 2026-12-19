@@ -598,7 +598,7 @@ async function geocode(w){
   if(geoOk(w.geo)){const[a,b]=w.geo.split(',').map(Number);return{lat:a,lon:b,genau:true}}
   const q=[w.adresse,[w.plz,w.bezirk].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   if(!q)return null;
-  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at&q='+encodeURIComponent(q+', Österreich'));
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=at&q='+encodeURIComponent(q+', Österreich'),{signal:AbortSignal.timeout(12000)});
   const d=(await r.json())[0];if(!d)return null;
   return{lat:+d.lat,lon:+d.lon,genau:/\d/.test(w.adresse||'')};
 }
@@ -610,7 +610,7 @@ function werktag8(){
   const h=Math.abs(+off);return ds+'T08:00:00'+(+off<0?'-':'+')+String(h).padStart(2,'0')+':00';
 }
 async function oeffi(p,z){
-  const r=await fetch(`https://api.transitous.org/api/v5/plan?fromPlace=${p.lat},${p.lon}&toPlace=${z.lat},${z.lon}&time=${encodeURIComponent(werktag8())}&arriveBy=true&numItineraries=5&maxPreTransitTime=1200`);
+  const r=await fetch(`https://api.transitous.org/api/v5/plan?fromPlace=${p.lat},${p.lon}&toPlace=${z.lat},${z.lon}&time=${encodeURIComponent(werktag8())}&arriveBy=true&numItineraries=5&maxPreTransitTime=1200`,{signal:AbortSignal.timeout(20000)});
   if(!r.ok)return null;const j=await r.json();
   const its=(j.itineraries||[]).filter(i=>i.legs.some(l=>l.mode!=='WALK'));
   if(!its.length)return null;
@@ -625,7 +625,7 @@ async function entfernungen(w){
   const out={genau:p.genau,lat:p.lat,lon:p.lon,ts:Date.now()};
   for(const z of ZIELE){
     let m=null;
-    try{const r=await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${p.lon},${p.lat};${z.lon},${z.lat}?overview=false`);const j=await r.json();m=j.routes?.[0]?.distance??null}catch{}
+    try{const r=await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${p.lon},${p.lat};${z.lon},${z.lat}?overview=false`,{signal:AbortSignal.timeout(12000)});const j=await r.json();m=j.routes?.[0]?.distance??null}catch{}
     const luft=m==null;if(luft)m=hav(p.lat,p.lon,z.lat,z.lon)*1.3;
     out[z.k]={m:Math.round(m),min:gehMin(m),luft};
   }
