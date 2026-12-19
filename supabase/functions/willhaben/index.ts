@@ -19,7 +19,7 @@ const num = (v: unknown) => {
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
 };
-const eur = (n: number) => "€ " + n.toLocaleString("de-AT", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const eur = (n: number) => "€ " + n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const tel = (t: string | null) => !t ? null : t.replace(/^00/, "+").replace(/^\+43(\d{3})(\d+)$/, "+43 $1 $2");
 
 Deno.serve(async (req) => {
