@@ -171,7 +171,7 @@ items=jget(LS,[]);
 let ops=jget(LSO,[]),gh=jget(LSG,null);
 const setSync=t=>$('sync').textContent=t;
 const inArtifact=!!window.claude?.use;
-const queue=o=>{if(mode==='gh'){ops.push(o);jset(LSO,ops);ghSync()}};
+const queue=o=>{if(mode==='gh'||mode==='sb'){ops.push(o);jset(LSO,ops);ghSync()}};
 
 async function save(w){
   w.geaendert=Date.now();
@@ -232,19 +232,61 @@ async function ghRun(){
 }
 let busy=false,again=false;
 async function ghSync(){
-  if(mode!=='gh')return;if(busy){again=true;return}busy=true;
-  try{do{again=false;await ghRun()}while(again)}
+  if(mode!=='gh'&&mode!=='sb')return;if(busy){again=true;return}busy=true;
+  try{do{again=false;await (mode==='sb'?sbRun():ghRun())}while(again)}
   catch(e){setSync((e instanceof TypeError?'Offline':'Sync-Fehler: '+e.message)+(ops.length?' – Änderungen bleiben gespeichert':''))}
   finally{busy=false}
 }
-const blobCache={};
-async function ghBlob(x){
-  if(blobCache[x.gh])return blobCache[x.gh];
-  const r=await ghFetch(x.gh,{headers:{Accept:'application/vnd.github.raw+json'}});if(!r.ok)throw new Error(r.status);
-  return blobCache[x.gh]=URL.createObjectURL(new Blob([await r.arrayBuffer()],{type:x.type||''}));
+/* ---------- Sync per E-Mail-Konto (Supabase) ---------- */
+const SUPA_URL='',SUPA_KEY='';
+let sb=null,sbUser=null;
+const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function sbInit(){
+  if(!SUPA_URL||sb)return!!sb;
+  await loadJs('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js');
+  sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'wohnungssuche.auth'}});
+  const{data}=await sb.auth.getSession();sbUser=data.session?.user||null;return true;
 }
-const canUpload=()=>mode==='gh'||!!assets;
+const sbErr=e=>{const m=e?.message||String(e);return/Invalid login/i.test(m)?'E-Mail oder Passwort falsch':/already registered/i.test(m)?'Für diese E-Mail gibt es schon ein Konto – bitte anmelden':/Password should be/i.test(m)?'Passwort zu kurz (mind. 6 Zeichen)':/JWT|session/i.test(m)?'Anmeldung abgelaufen – bitte neu anmelden':m};
+async function sbRun(){
+  const sent=ops.slice();
+  for(const o of sent){
+    const r=o.t==='put'?await sb.from('wohnungen').upsert({user_id:sbUser.id,id:o.w.id,data:o.w,geaendert:o.w.geaendert},{onConflict:'user_id,id'})
+      :await sb.from('wohnungen').delete().eq('id',o.id);
+    if(r.error)throw new Error(sbErr(r.error));
+  }
+  ops=ops.slice(sent.length);jset(LSO,ops);
+  const{data,error}=await sb.from('wohnungen').select('id,data');if(error)throw new Error(sbErr(error));
+  items=applyOps({items:data.map(r=>({...r.data,id:r.id})),deleted:{}},ops).items;
+  jset(LS,items);render();
+  setSync(ops.length?'Änderungen warten …':'Synchronisiert · '+new Date().toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}));
+}
+async function sbLogin(email,pw,neu){
+  await sbInit();
+  const r=neu?await sb.auth.signUp({email,password:pw}):await sb.auth.signInWithPassword({email,password:pw});
+  if(r.error)throw new Error(sbErr(r.error));
+  if(!r.data.session)throw new Error('Konto angelegt, aber noch nicht freigeschaltet');
+  sbUser=r.data.session.user;
+  if(mode!=='sb'){ops=items.map(w=>({t:'put',w}));jset(LSO,ops);mode='sb'}
+  ghSync();
+}
+const blobCache={};
+async function fileBlob(x){
+  const k=x.gh||x.sb;if(blobCache[k])return blobCache[k];
+  let b;
+  if(x.sb){const{data,error}=await sb.storage.from('exposes').download(x.sb);if(error)throw error;b=data}
+  else{const r=await ghFetch(x.gh,{headers:{Accept:'application/vnd.github.raw+json'}});if(!r.ok)throw new Error(r.status);b=await r.arrayBuffer()}
+  return blobCache[k]=URL.createObjectURL(new Blob([b],{type:x.type||''}));
+}
+const canUpload=()=>mode==='gh'||mode==='sb'||!!assets;
 async function uploadFile(f){
+  if(mode==='sb'){
+    if(f.size>45e6)throw new Error('Datei zu groß (max. 45 MB)');
+    const path=sbUser.id+'/'+draft.id+'/'+Date.now()+'-'+f.name.replace(/[^\w.-]+/g,'_');
+    const{error}=await sb.storage.from('exposes').upload(path,f,{contentType:f.type||undefined});
+    if(error)throw new Error(error.message);
+    return{sb:path,name:f.name,type:f.type||''};
+  }
   if(mode==='gh'){
     if(f.size>40e6)throw new Error('Datei zu groß (max. 40 MB)');
     const path='exposes/'+draft.id+'/'+Date.now()+'-'+f.name.replace(/[^\w.-]+/g,'_');
@@ -266,13 +308,20 @@ const canDl=()=>!!downloads||!inArtifact;
 function openSettings(){
   draft=null;
   const g=gh||{owner:'n8sdk2vwbz-tech',repo:'wohnungssuche-daten',token:''};
+  const ghHtml=`<div class="grid"><label>GitHub-Nutzer<input id="g-owner" value="${esc(g.owner)}" autocomplete="off" autocapitalize="off"></label><label>Daten-Repository<input id="g-repo" value="${esc(g.repo)}" autocomplete="off" autocapitalize="off"></label>
+   <label class="w2">Token (fine-grained, nur dieses Repository, Contents: Read and write)<input id="g-token" type="password" autocomplete="off" value="${esc(g.token)}"></label></div>
+   <div class="row"><button class="${SUPA_URL?'':'pri'}" id="gSave">${gh?'Speichern':'Verbinden'}</button>${gh?'<button class="ghost" id="gOff">Trennen</button>':''}<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Token erstellen ↗</a></div>
+   <div class="msg" id="gMsg"></div>`;
+  const acc=mode==='sb'&&sbUser?`<p>Angemeldet als <b>${esc(sbUser.email)}</b>. Deine Wohnungen sind auf allen Geräten gleich, auf denen du dich so anmeldest.</p>
+   <div class="row"><button class="ghost" id="sOut">Abmelden</button></div>`
+   :`<p>Mit E-Mail und Passwort anmelden – auf jedem Gerät dieselben Zugangsdaten verwenden, dann sind die Daten überall gleich. Jedes Konto hat eine eigene Liste.</p>
+   <div class="grid"><label>E-Mail<input id="s-mail" type="email" autocomplete="username" autocapitalize="off"></label><label>Passwort (mind. 6 Zeichen)<input id="s-pw" type="password" autocomplete="current-password"></label></div>
+   <div class="row"><button class="pri" id="sIn">Anmelden</button><button class="ghost" id="sNew">Neues Konto anlegen</button></div>`;
   $('dlg').innerHTML=`<h2 id="dlgT">Sync & Daten</h2>
-  ${inArtifact?`<p>Diese Ansicht synchronisiert über deinen Claude-Account. Zum Umziehen in die Version ohne Claude-Login: unten „Alle Daten kopieren“ und dort importieren.</p>`:`
-  <p>Der Sync läuft über dein privates GitHub-Repository. Den Token gibst du einmal pro Gerät ein; er bleibt nur in diesem Browser.</p>
-  <div class="grid"><label>GitHub-Nutzer<input id="g-owner" value="${esc(g.owner)}" autocomplete="off" autocapitalize="off"></label><label>Daten-Repository<input id="g-repo" value="${esc(g.repo)}" autocomplete="off" autocapitalize="off"></label>
-  <label class="w2">Token (fine-grained, nur dieses Repository, Contents: Read and write)<input id="g-token" type="password" autocomplete="off" value="${esc(g.token)}"></label></div>
-  <div class="row"><button class="pri" id="gSave">${gh?'Speichern':'Verbinden'}</button>${gh?'<button class="ghost" id="gOff">Trennen</button>':''}<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Token erstellen ↗</a></div>
-  <div class="msg" id="gMsg"></div>`}
+  ${inArtifact?`<p>Diese Ansicht synchronisiert über deinen Claude-Account. Zum Umziehen in die Web-Version: unten „Alle Daten kopieren“ und dort importieren.</p>`:
+   SUPA_URL?`<fieldset><legend>Konto</legend>${acc}<div class="msg" id="sMsg"></div></fieldset>
+   <details style="margin-top:14px"><summary>Erweitert: Sync über GitHub</summary>${ghHtml}</details>`
+   :`<p>Der Sync läuft über ein privates GitHub-Repository. Den Token gibst du einmal pro Gerät ein; er bleibt nur in diesem Browser.</p>${ghHtml}`}
   <fieldset><legend>Sichern & Übertragen</legend>
    <div class="row"><button id="bCopy">Alle Daten als JSON kopieren</button></div>
    <label style="margin-top:10px">JSON einfügen, um Wohnungen zu übernehmen (vorhandene bleiben)<textarea id="bIn"></textarea></label>
@@ -282,6 +331,14 @@ function openSettings(){
   $('ov').classList.add('on');document.body.style.overflow='hidden';
 }
 async function settingsClick(t){
+  if(t.id==='sIn'||t.id==='sNew'){
+    const em=$('s-mail').value.trim(),pw=$('s-pw').value;
+    if(!em||!pw){$('sMsg').textContent='E-Mail und Passwort eingeben.';return true}
+    t.disabled=true;$('sMsg').textContent=t.id==='sNew'?'Lege Konto an …':'Melde an …';
+    try{await sbLogin(em,pw,t.id==='sNew');if(gh){try{localStorage.removeItem(LSG)}catch{}gh=null}closeForm();toast('Angemeldet – synchronisiere')}
+    catch(e){$('sMsg').textContent=e instanceof TypeError?'Keine Verbindung.':e.message;t.disabled=false}
+    return true}
+  if(t.id==='sOut'){try{await sb.auth.signOut()}catch{}sbUser=null;mode='local';items=[];ops=[];jset(LS,items);jset(LSO,ops);render();setSync('Abgemeldet – Sync einrichten');closeForm();return true}
   if(t.id==='gSave'){
     const n={owner:$('g-owner').value.trim(),repo:$('g-repo').value.trim(),token:$('g-token').value.trim()};
     if(!n.owner||!n.repo||!n.token){$('gMsg').textContent='Bitte alle drei Felder ausfüllen.';return}
@@ -480,10 +537,10 @@ function renderContact(){const e=$('cLinks');if(!e)return;const t=$('f-tel').val
   e.innerHTML=(t?`<a href="${esc(telHref(t))}">Anrufen: ${esc(t)}</a>`:'')+(m?`<a href="mailto:${esc(m)}">E-Mail: ${esc(m)}</a>`:'')}
 function renderFiles(){
   const f=draft.expose||[];
-  $('files').innerHTML=f.map((x,i)=>{const u=x.gh?'#':'/_blob/'+encodeURIComponent(x.id);const img=/^image\//.test(x.type);return`<div class="file"${x.gh?` data-ghi="${i}"`:''}>${img?`<img src="${x.gh?'':esc(u)}" alt="">`:`<div class="ic">${/pdf/.test(x.type)?'PDF':'Datei'}</div>`}<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.name)}</a><button type="button" data-delf="${i}" aria-label="Entfernen">✕</button></div>`}).join('');
+  $('files').innerHTML=f.map((x,i)=>{const u=(x.gh||x.sb)?'#':'/_blob/'+encodeURIComponent(x.id);const img=/^image\//.test(x.type);return`<div class="file"${(x.gh||x.sb)?` data-ghi="${i}"`:''}>${img?`<img src="${(x.gh||x.sb)?'':esc(u)}" alt="">`:`<div class="ic">${/pdf/.test(x.type)?'PDF':'Datei'}</div>`}<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.name)}</a><button type="button" data-delf="${i}" aria-label="Entfernen">✕</button></div>`}).join('');
   document.querySelectorAll('[data-ghi]').forEach(async el=>{
-    const x=f[+el.dataset.ghi];if(mode!=='gh'){el.querySelector('a').textContent+=' (nicht verbunden)';return}
-    try{const u=await ghBlob(x);el.querySelector('a').href=u;const im=el.querySelector('img');if(im)im.src=u}catch{el.querySelector('a').textContent+=' (nicht ladbar)'}
+    const x=f[+el.dataset.ghi];if(mode!==(x.sb?'sb':'gh')){el.querySelector('a').textContent+=' (nicht verbunden)';return}
+    try{const u=await fileBlob(x);el.querySelector('a').href=u;const im=el.querySelector('img');if(im)im.src=u}catch{el.querySelector('a').textContent+=' (nicht ladbar)'}
   });
 }
 function closeForm(){$('ov').classList.remove('on');document.body.style.overflow='';draft=null}
@@ -596,8 +653,11 @@ hot?.ready?hot.ready(start):start(hot?.data);
 
 (async()=>{
   if(!inArtifact){
-    if(gh?.token){mode='gh';setSync('Synchronisiere …');render();ghSync()}
-    else{mode='local';setSync('Nur auf diesem Gerät – Sync einrichten');render()}
+    let ok=false;
+    if(SUPA_URL){try{await sbInit();if(sbUser){mode='sb';ok=true}}catch{setSync('Anmeldedienst nicht erreichbar')}}
+    if(!ok&&gh?.token){mode='gh';ok=true}
+    if(ok){setSync('Synchronisiere …');render();ghSync()}
+    else{mode='local';if(!SUPA_URL||sb)setSync('Nur auf diesem Gerät – Sync einrichten');render()}
     setInterval(()=>{if(document.visibilityState==='visible')ghSync()},45000);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ghSync()});
     addEventListener('online',ghSync);
