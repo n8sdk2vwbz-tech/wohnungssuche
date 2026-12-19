@@ -629,14 +629,14 @@ async function entfernungen(w){
     const luft=m==null;if(luft)m=hav(p.lat,p.lon,z.lat,z.lon)*1.3;
     out[z.k]={m:Math.round(m),min:gehMin(m),luft};
   }
-  try{out.uni.oeffi=await oeffi(p,ZIELE[0])}catch{}
+  for(const z of ZIELE){try{out[z.k].oeffi=await oeffi(p,z)}catch{}}
   return out;
 }
 function renderEntf(){
   const e=$('entf');if(!e||!draft)return;
   const d=draft.entf;
   if(inArtifact){e.innerHTML='<div class="msg">Entfernungen gibt es in der Web-App.</div>';return}
-  e.innerHTML=d?`<div class="dist">${ZIELE.map(z=>d[z.k]?`<div><b>${d[z.k].min} Min.</b><span>${esc(fmtKm(d[z.k].m))} zu Fuß</span><span class="s">${z.k==='jak'?'zum':'zur'} ${esc(z.lang)}</span>${z.k==='uni'&&d.uni.oeffi?`<span class="oe">🚋 <b>${d.uni.oeffi.min} Min.</b> mit Öffis · ${esc(d.uni.oeffi.linien)}${d.uni.oeffi.umst?` · ${d.uni.oeffi.umst}× umsteigen`:''}${d.uni.oeffi.fussSchneller?' · zu Fuß gleich schnell':''}</span>`:''}<a href="https://www.google.com/maps/dir/?api=1&origin=${d.lat},${d.lon}&destination=${z.lat},${z.lon}&travelmode=walking" target="_blank" rel="noopener">Route ↗</a></div>`:'').join('')}</div>
+  e.innerHTML=d?`<div class="dist">${ZIELE.map(z=>d[z.k]?`<div><b>${d[z.k].min} Min.</b><span>${esc(fmtKm(d[z.k].m))} zu Fuß</span><span class="s">${z.k==='jak'?'zum':'zur'} ${esc(z.lang)}</span>${d[z.k].oeffi?`<span class="oe">🚋 <b>${d[z.k].oeffi.min} Min.</b> mit Öffis · ${esc(d[z.k].oeffi.linien)}${d[z.k].oeffi.umst?` · ${d[z.k].oeffi.umst}× umsteigen`:''}${d[z.k].oeffi.fussSchneller?' · zu Fuß gleich schnell':''}</span>`:''}<a href="https://www.google.com/maps/dir/?api=1&origin=${d.lat},${d.lon}&destination=${z.lat},${z.lon}&travelmode=walking" target="_blank" rel="noopener">Route ↗</a></div>`:'').join('')}</div>
    <div class="msg">${d.genau?'':'Ungefähr – genaue Adresse unbekannt, gerechnet ab Bezirk/PLZ. '}Gehzeit bei ${GEH} km/h, Öffis für Ankunft bis 8:00 an einem Werktag inkl. Fußwege${ZIELE.some(z=>d[z.k]?.luft)?' (teils geschätzt, Route nicht verfügbar)':''}.</div>`
    :'<div class="msg">Noch nicht berechnet – Adresse oder PLZ eintragen und auf „Berechnen“ tippen.</div>';
 }
@@ -647,7 +647,7 @@ function queueFill(){if(inArtifact)return;clearTimeout(fillT);fillT=setTimeout(f
 async function fillEntf(){
   if(filling||inArtifact)return;filling=true;
   try{for(;;){
-    const w=items.find(x=>!entfTried.has(x.id)&&(x.adresse||x.plz||geoOk(x.geo))&&(!x.entf||!x.entf.uni?.oeffi||(x.entfKey&&x.entfKey!==entfKeyOf(x))));
+    const w=items.find(x=>!entfTried.has(x.id)&&(x.adresse||x.plz||geoOk(x.geo))&&(!x.entf||!x.entf.uni?.oeffi||!x.entf.jak?.oeffi||(x.entfKey&&x.entfKey!==entfKeyOf(x))));
     if(!w)break;entfTried.add(w.id);
     let d=null;try{d=await entfernungen(w)}catch{}
     const cur=items.find(x=>x.id===w.id);
@@ -748,8 +748,8 @@ $('ov').addEventListener('change',async e=>{
 addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeForm()});
 
 /* ---------- Export ---------- */
-function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Netto €','Betriebskosten €','Heizkosten €','€/m²','Fläche m²','Zimmer','Uni Graz Min. zu Fuß','Uni Graz km','Uni Graz Min. Öffis','Uni Graz Linien','Jakominiplatz Min. zu Fuß','Jakominiplatz km','Stock','Frei ab','Befristung','Heizung','Freifläche','HWB','Lift','Bauart','Baujahr','Extras','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
- ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.netto??'',w.bk??'',w.heizkosten??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.entf?.uni?.min??'',w.entf?.uni?(Math.round(w.entf.uni.m/100)/10):'',w.entf?.uni?.oeffi?.min??'',w.entf?.uni?.oeffi?.linien??'',w.entf?.jak?.min??'',w.entf?.jak?(Math.round(w.entf.jak.m/100)/10):'',w.stock||'',w.freiAb||'',w.befristung||'',w.heizung||'',w.freiflaeche||'',w.hwb||'',w.lift||'',w.bauart||'',w.baujahr||'',w.extras||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
+function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Netto €','Betriebskosten €','Heizkosten €','€/m²','Fläche m²','Zimmer','Uni Graz Min. zu Fuß','Uni Graz km','Uni Graz Min. Öffis','Uni Graz Linien','Jakominiplatz Min. zu Fuß','Jakominiplatz km','Jakominiplatz Min. Öffis','Jakominiplatz Linien','Stock','Frei ab','Befristung','Heizung','Freifläche','HWB','Lift','Bauart','Baujahr','Extras','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
+ ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.netto??'',w.bk??'',w.heizkosten??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.entf?.uni?.min??'',w.entf?.uni?(Math.round(w.entf.uni.m/100)/10):'',w.entf?.uni?.oeffi?.min??'',w.entf?.uni?.oeffi?.linien??'',w.entf?.jak?.min??'',w.entf?.jak?(Math.round(w.entf.jak.m/100)/10):'',w.entf?.jak?.oeffi?.min??'',w.entf?.jak?.oeffi?.linien??'',w.stock||'',w.freiAb||'',w.befristung||'',w.heizung||'',w.freiflaeche||'',w.hwb||'',w.lift||'',w.bauart||'',w.baujahr||'',w.extras||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
 const loadX=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 $('xlsx').addEventListener('click',async()=>{
   if(!downloads){toast('Download ist hier nicht verfügbar – nutze „Als Tabelle kopieren“.');return}
