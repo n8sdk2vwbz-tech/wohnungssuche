@@ -102,6 +102,10 @@ legend{font-weight:800;padding:0 6px}
 .contact a{font-weight:700}
 .rate button{min-height:40px;padding:0 6px;background:transparent;font-size:24px;color:var(--line)}
 .rate button.on{color:var(--acc)}
+.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:12px 0 4px;padding-bottom:4px}
+.gal a{flex:none;scroll-snap-align:start}.gal img{height:150px;width:auto;max-width:260px;object-fit:cover;border-radius:10px;display:block}
+.desc{white-space:pre-wrap;font-size:15px;max-height:320px;overflow:auto;padding:8px 0}
+.wcell{display:flex;gap:10px;align-items:flex-start;min-width:240px}.th{width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;z-index:20;max-width:90vw}
 .hidden{display:none!important}
 @media(prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover{filter:brightness(1.07)}}
@@ -416,7 +420,7 @@ function parseText(t){
   return o;
 }
 
-const FIELDS='titel adresse plz bezirk art preis bk kaution provision einmalig flaeche zimmer stock freiAb befristung heizung freiflaeche hwb lift bauart kontakt firma tel email'.split(' ');
+const FIELDS='titel adresse plz bezirk art preis netto bk heizkosten kaution provision einmalig flaeche zimmer stock freiAb befristung heizung freiflaeche hwb lift bauart baujahr extras kontakt firma tel email'.split(' ');
 const aiPrompt=text=>'Lies aus diesem Wohnungsinserat bzw. Exposé (Österreich) die Eckdaten aus. Antworte NUR mit JSON mit diesen Schlüsseln: '+
   '{"titel":string,"adresse":string (Straße + Nr.),"plz":string,"bezirk":string,"art":"Miete"|"Kauf","preis":number (Gesamtmiete brutto pro Monat bzw. Kaufpreis in Euro),"bk":number (Betriebskosten/Monat),"kaution":string,"provision":string,"flaeche":number (Wohnfläche m²),"zimmer":number,"stock":string,"freiAb":string,"befristung":string ("Unbefristet" oder "Befristet X Jahre"),"heizung":string,"freiflaeche":string (z. B. "Balkon 6 m²"),"hwb":string (HWB-Wert/Energieklasse),"lift":"Ja"|"Nein","bauart":"Altbau"|"Neubau","einmalig":string (Finanzierungsbeitrag/Ablöse),"kontakt":string (Name),"firma":string (Makler/Hausverwaltung),"tel":string,"email":string}. '+
   'Unbekanntes als null. Nichts erfinden.\n\nInserat:\n'+(text||'(siehe Bilder/angehängtes Exposé)').slice(0,14000);
@@ -444,7 +448,7 @@ function render(){
   $('tbody').innerHTML=r.map(w=>`<tr data-id="${esc(w.id)}" class="${w.status==='Absage'?'out':''}">
    <td class="stars">${'★'.repeat(w.bewertung||0)}</td>
    <td><span class="st ${esc(w.status||'Neu')}">${esc(w.status||'Neu')}</span></td>
-   <td><span class="t">${esc(w.titel||'Ohne Titel')}</span><span class="s">${esc(w.adresse||'')}</span></td>
+   <td class="wcell">${safeUrl(w.bilder?.[0])?`<img class="th" src="${esc(w.bilder[0])}" alt="" loading="lazy" onerror="this.remove()">`:''}<div><span class="t">${esc(w.titel||'Ohne Titel')}</span><span class="s">${esc(w.adresse||'')}</span></div></td>
    <td>${esc([w.plz,w.bezirk].filter(Boolean).join(' '))}<div class="s">${esc(w.art||'')}</div></td>
    <td class="n">${eur(w.preis)}${w.bk?`<div class="s">BK ${eur(w.bk)}</div>`:''}</td>
    <td class="n">${w.flaeche?esc(w.flaeche.toLocaleString('de-AT')):''}</td>
@@ -486,8 +490,8 @@ function renderTermine(){
 /* ---------- Formular ---------- */
 const FORM=[
  ['Inserat',[['titel','Titel','text','w2'],['url','Link','url','w2'],['art','Art','select:Miete,Kauf'],['status','Status','select:'+STATUS.join(',')],['adresse','Adresse','text'],['plz','PLZ','text'],['bezirk','Bezirk / Ort','text']]],
- ['Kosten & Fläche',[['preis','Gesamtmiete / Kaufpreis (€)','dec'],['bk','Betriebskosten (€)','dec'],['kaution','Kaution','text'],['provision','Provision','text'],['flaeche','Wohnfläche (m²)','dec'],['zimmer','Zimmer','dec'],['stock','Stockwerk','text'],['freiAb','Frei ab','text'],['einmalig','Finanzierungsbeitrag / Ablöse','text']]],
- ['Ausstattung',[['befristung','Befristung','text'],['heizung','Heizung','text'],['freiflaeche','Freifläche','text'],['hwb','HWB / Energieklasse','text'],['lift','Lift','select:,Ja,Nein'],['bauart','Altbau / Neubau','select:,Altbau,Neubau'],['extras','Keller, Parkplatz, Küche …','text','w2']]],
+ ['Kosten & Fläche',[['preis','Gesamtmiete / Kaufpreis (€)','dec'],['netto','davon Nettomiete (€)','dec'],['bk','Betriebskosten (€)','dec'],['heizkosten','Heizkosten (€)','dec'],['kaution','Kaution','text'],['provision','Provision','text'],['flaeche','Wohnfläche (m²)','dec'],['zimmer','Zimmer','dec'],['stock','Stockwerk','text'],['freiAb','Frei ab','text'],['einmalig','Finanzierungsbeitrag / Ablöse','text']]],
+ ['Ausstattung',[['befristung','Befristung','text'],['heizung','Heizung','text'],['freiflaeche','Freifläche','text'],['hwb','HWB / Energieklasse','text'],['lift','Lift','select:,Ja,Nein'],['bauart','Altbau / Neubau','select:,Altbau,Neubau'],['baujahr','Baujahr','text'],['extras','Keller, Parkplatz, Küche …','text','w2']]],
  ['Kontakt',[['kontakt','Name','text'],['firma','Makler / Hausverwaltung','text'],['tel','Telefon','tel'],['email','E-Mail','email']]],
  ['Besichtigung',[['termin','Datum & Uhrzeit','datetime-local'],['terminNotiz','Treffpunkt / Notiz','text','w2']]]
 ];
@@ -511,6 +515,7 @@ function openForm(d){
   $('dlg').innerHTML=`<h2 id="dlgT">${isNew?'Neue Wohnung':esc(draft.titel||'Wohnung')}</h2>
   ${link?`<a href="${esc(link)}" target="_blank" rel="noopener">Inserat öffnen ↗</a>`:''}
   <p class="s" style="margin:6px 0 0">Alle Felder sind änderbar – falls etwas falsch erkannt wurde, einfach überschreiben.</p>
+  <div id="whx"></div>
   <div class="row rate" aria-label="Bewertung">${[1,2,3,4,5].map(i=>`<button type="button" data-r="${i}" class="${i<=(draft.bewertung||0)?'on':''}" aria-label="${i} Sterne">★</button>`).join('')}</div>
   <fieldset><legend>Anzeigentext oder Exposé auslesen</legend>
    <label>Text aus dem Inserat hier einfügen (auf willhaben alles markieren → kopieren)<textarea id="f-text" placeholder="Gesamtmiete € 1.150, Wohnfläche 68 m², 3 Zimmer …">${esc(draft._text||'')}</textarea></label>
@@ -522,7 +527,7 @@ function openForm(d){
     <div class="row"><button type="button" id="aiApply">Übernehmen</button></div>
    </details>
   </fieldset>
-  ${FORM.map(([n,fs])=>`<fieldset><legend>${n}</legend><div class="grid">${fs.map(field).join('')}</div>${n==='Inserat'?`<div class="row"><button type="button" class="ghost" id="relink">Aus Link neu erkennen</button></div>`:''}${n==='Kontakt'?`<div class="contact" id="cLinks"></div>`:''}</fieldset>`).join('')}
+  ${FORM.map(([n,fs])=>`<fieldset><legend>${n}</legend><div class="grid">${fs.map(field).join('')}</div>${n==='Inserat'?`<div class="row"><button type="button" class="ghost" id="relink">Daten aus Link neu laden</button></div>`:''}${n==='Kontakt'?`<div class="contact" id="cLinks"></div>`:''}</fieldset>`).join('')}
   <fieldset><legend>Exposés & Fotos</legend>
    ${canUpload()?`<label>PDF oder Bilder hinzufügen<input id="f-files" type="file" multiple accept="application/pdf,image/*"></label>`:'<div class="msg">Für Exposé-Uploads erst den Sync einrichten (oben rechts).</div>'}
    <div class="files" id="files"></div><div class="msg" id="fileMsg"></div>
@@ -530,7 +535,7 @@ function openForm(d){
   <fieldset><legend>Notizen</legend><textarea id="f-notizen" placeholder="Eindruck, Lärm, Lichteinfall, offene Fragen …">${esc(draft.notizen||'')}</textarea></fieldset>
   <div class="row" style="margin-top:16px"><button class="pri" id="saveBtn">Speichern</button><button class="ghost" id="cancelBtn">Abbrechen</button><span style="flex:1"></span>${isNew?'':`<button class="ghost" id="delBtn">Löschen</button>`}</div>`;
   $('ov').classList.add('on');document.body.style.overflow='hidden';
-  renderFiles();renderContact();
+  renderFiles();renderContact();renderExtra();
   $('ov').scrollTop=0;
 }
 function renderContact(){const e=$('cLinks');if(!e)return;const t=$('f-tel').value,m=$('f-email').value;
@@ -542,6 +547,30 @@ function renderFiles(){
     const x=f[+el.dataset.ghi];if(mode!==(x.sb?'sb':'gh')){el.querySelector('a').textContent+=' (nicht verbunden)';return}
     try{const u=await fileBlob(x);el.querySelector('a').href=u;const im=el.querySelector('img');if(im)im.src=u}catch{el.querySelector('a').textContent+=' (nicht ladbar)'}
   });
+}
+function renderExtra(){
+  const e=$('whx');if(!e||!draft)return;
+  const imgs=(draft.bilder||[]).filter(u=>safeUrl(u));
+  const geo=/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(draft.geo||'')?draft.geo:'';
+  e.innerHTML=(imgs.length?`<div class="gal">${imgs.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></a>`).join('')}</div>`:'')+
+   `<div class="row">${geo?`<a href="https://www.google.com/maps?q=${esc(geo)}" target="_blank" rel="noopener">Auf der Karte ↗</a>`:''}</div>`+
+   (draft.beschreibung?`<details><summary>Beschreibung aus dem Inserat</summary><div class="desc">${esc(draft.beschreibung)}</div></details>`:'');
+}
+async function fetchWH(url){
+  if(!SUPA_URL||inArtifact)return null;
+  let tok=SUPA_KEY;try{if(sb){const{data}=await sb.auth.getSession();if(data.session)tok=data.session.access_token}}catch{}
+  const r=await fetch(SUPA_URL+'/functions/v1/willhaben?url='+encodeURIComponent(url),{headers:{apikey:SUPA_KEY,Authorization:'Bearer '+tok}});
+  const o=await r.json().catch(()=>({}));if(!r.ok)throw new Error(o.error||o.message||('Fehler '+r.status));return o;
+}
+async function loadWH(url){
+  if(!SUPA_URL||inArtifact||!/willhaben\.at/.test(url))return false;
+  const id=draft?.id;$('parseMsg').textContent='Lade Daten von willhaben …';
+  try{const o=await fetchWH(url);if(!o||!draft||draft.id!==id)return false;
+    readForm();const n=applyFields(o,true);
+    for(const k of['bilder','geo','beschreibung'])if(o[k])draft[k]=o[k];
+    renderExtra();
+    $('parseMsg').textContent=n+' Felder von willhaben übernommen'+(o.online===false?' – Achtung: Inserat ist nicht mehr online':'')+'. Alles änderbar – bitte kurz prüfen.';return true}
+  catch(e){$('parseMsg').textContent='willhaben-Daten nicht abrufbar ('+(e instanceof TypeError?'keine Verbindung':e.message)+'). Text einfügen und „Auslesen“ nutzen.';return false}
 }
 function closeForm(){$('ov').classList.remove('on');document.body.style.overflow='';draft=null}
 function applyFields(o,overwrite){
@@ -562,6 +591,7 @@ $('addForm').addEventListener('submit',e=>{
   if(dup){toast('Diese Wohnung ist schon in der Liste.');openForm(dup);return}
   const w={id,status:'Neu',bewertung:0,expose:[],erstellt:Date.now(),...p};delete w.adId;delete w.ort;
   $('addUrl').value='';openForm(w);
+  if(SUPA_URL&&!inArtifact&&/willhaben\.at/.test(p.url)){loadWH(p.url);return}
   $('parseMsg').textContent=p.titel||p.bezirk?'Aus dem Link erkannt: '+[p.art,p.plz,p.bezirk,p.titel].filter(Boolean).join(' · ')+'. Füge den Anzeigentext ein, um Preis und Kontakt zu übernehmen.':'Füge den Anzeigentext ein, um die Eckdaten zu übernehmen.';
 });
 $('addManual').addEventListener('click',()=>openForm({id:newId(),status:'Neu',art:'Miete',bewertung:0,expose:[],erstellt:Date.now()}));
@@ -588,6 +618,7 @@ $('ov').addEventListener('click',async e=>{
   if(t.id==='parseBtn'){const tx=$('f-text').value;if(!tx.trim()){$('parseMsg').textContent='Erst Text einfügen.';return}
     const n=applyFields(parseText(tx),false);$('parseMsg').textContent=n?n+' Felder ausgefüllt (bestehende Eingaben bleiben). Bitte kurz prüfen.':'Nichts erkannt – „Mit Claude auslesen“ versuchen.';return}
   if(t.id==='relink'){const pl=parseLink($('f-url').value||'');if(!pl){$('parseMsg').textContent='Der Link ist ungültig.';return}
+    if(await loadWH(pl.url))return;
     const n=applyFields(pl,true);toast(n?n+' Felder aus dem Link neu gesetzt':'Aus diesem Link ließ sich nichts erkennen');return}
   if(t.id==='aiCopy'){const tx=$('f-text').value.trim();
     try{await navigator.clipboard.writeText(aiPrompt(tx));$('parseMsg').textContent=(tx?'Prompt mit Anzeigentext kopiert.':'Prompt kopiert – häng in ChatGPT/Gemini das Exposé (PDF/Foto) oder den Link an.')+' Dort einfügen, Antwort unten einfügen.'}
@@ -620,12 +651,12 @@ $('ov').addEventListener('change',async e=>{
 addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeForm()});
 
 /* ---------- Export ---------- */
-function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Betriebskosten €','€/m²','Fläche m²','Zimmer','Stock','Frei ab','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
- ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.bk??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.stock||'',w.freiAb||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
+function rows(){return[['Bewertung','Status','Titel','Adresse','PLZ','Bezirk','Art','Preis €','Netto €','Betriebskosten €','Heizkosten €','€/m²','Fläche m²','Zimmer','Stock','Frei ab','Befristung','Heizung','Freifläche','HWB','Lift','Bauart','Baujahr','Extras','Kaution','Provision','Kontakt','Firma','Telefon','E-Mail','Besichtigung','Treffpunkt','Notizen','Link'],
+ ...filtered().map(w=>[w.bewertung||'',w.status||'Neu',w.titel||'',w.adresse||'',w.plz||'',w.bezirk||'',w.art||'',w.preis??'',w.netto??'',w.bk??'',w.heizkosten??'',qm(w)?Math.round(qm(w)*100)/100:'',w.flaeche??'',w.zimmer??'',w.stock||'',w.freiAb||'',w.befristung||'',w.heizung||'',w.freiflaeche||'',w.hwb||'',w.lift||'',w.bauart||'',w.baujahr||'',w.extras||'',w.kaution||'',w.provision||'',w.kontakt||'',w.firma||'',w.tel||'',w.email||'',fmtTermin(w.termin),w.terminNotiz||'',w.notizen||'',w.url||''])]}
 const loadX=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 $('xlsx').addEventListener('click',async()=>{
   if(!downloads){toast('Download ist hier nicht verfügbar – nutze „Als Tabelle kopieren“.');return}
-  try{await loadX();const ws=XLSX.utils.aoa_to_sheet(rows());ws['!cols']=rows()[0].map((h,i)=>({wch:[8,10,34,26,6,14,7,9,9,7,8,6,8,12,14,12,18,20,16,24,18,20,40,40][i]}));ws['!autofilter']={ref:ws['!ref']};
+  try{await loadX();const ws=XLSX.utils.aoa_to_sheet(rows());ws['!cols']=rows()[0].map(h=>({wch:/Titel|Notizen|Link|Adresse/.test(h)?36:Math.max(9,h.length+3)}));ws['!autofilter']={ref:ws['!ref']};
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Wohnungen');
     await downloads.save({filename:'Wohnungssuche.xlsx',data:new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'}))});toast('Excel-Datei gespeichert')}
   catch(er){if(er?.code!=='declined')toast('Export nicht möglich'+(er?.message?': '+er.message:''))}
