@@ -411,6 +411,7 @@ function parseText(t){
   o.lift=/\bkein(?:en)?\s+(?:Lift|Aufzug)\b/i.test(T)?'Nein':/\b(?:Lift|Aufzug|Personenaufzug)\b/i.test(T)?'Ja':null;
   o.bauart=/\bAltbau/i.test(T)?'Altbau':/\b(?:Neubau|Erstbezug)\b/i.test(T)?'Neubau':null;
   o.einmalig=grab(/\b((?:Finanzierungsbeitrag|Genossenschaftsanteil|Eigenmittel|Ablöse)[^\n]{0,40})/i,T);
+  o.art=/\b(Kaufpreis|Eigentumswohnung|zu kaufen)\b/i.test(T)?'Kauf':/\b(Gesamtmiete|Mietpreis|Monatsmiete|zu mieten|Mietwohnung)\b/i.test(T)?'Miete':null;
   o.email=grab(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/,T);
   o.tel=grab(/((?:\+43|0043|\b0)[\s/]?\d[\d\s/-]{5,}\d)/,T);
   o.adresse=grab(/(\p{Lu}[\p{L}.-]*(?:straße|strasse|gasse|weg|platz|ring|allee|zeile|lände|markt|kai|gürtel|hof)\s*\d+[\w/-]*)/iu,T);
@@ -568,7 +569,7 @@ async function loadWH(url){
   const id=draft?.id;$('parseMsg').textContent='Lade Daten von '+host+' …';
   try{const o=await fetchWH(url);if(!o||!draft||draft.id!==id)return false;
     readForm();let n=applyFields(o,true);
-    if(o.text){n+=applyFields(parseText(o.text),false);const ta=$('f-text');if(ta&&!ta.value.trim())ta.value=o.text.slice(0,14000)}
+    if(o.text){const pt=parseText(o.text);n+=applyFields(pt,false);if(pt.art&&!o.art&&$('f-art'))$('f-art').value=pt.art;const ta=$('f-text');if(ta&&!ta.value.trim())ta.value=o.text.slice(0,14000)}
     for(const k of['bilder','geo','beschreibung'])if(o[k])draft[k]=o[k];
     renderExtra();
     $('parseMsg').textContent=n?n+' Felder von '+(o.portal||host)+' übernommen'+(o.quelle==='allgemein'?' (aus dem Seitentext erkannt – bitte genauer prüfen; bei Lücken hilft „Prompt für ChatGPT / Gemini“)':'')+(o.online===false?' – Achtung: Inserat ist nicht mehr online':'')+'. Alles änderbar.':'Auf '+(o.portal||host)+' wurden keine Eckdaten gefunden. Der Seitentext steht oben – „Prompt für ChatGPT / Gemini kopieren“ hilft weiter.';return n>0}
