@@ -238,7 +238,7 @@ async function ghSync(){
   finally{busy=false}
 }
 /* ---------- Sync per E-Mail-Konto (Supabase) ---------- */
-const SUPA_URL='',SUPA_KEY='';
+const SUPA_URL='https://oigjmacrcyugedieoayx.supabase.co',SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pZ2ptYWNyY3l1Z2VkaWVvYXl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2ODM1NDAsImV4cCI6MjExMzI1OTU0MH0.MwxoXc6PWYgJ5r3BvOmQl-5NE_FrOWS9TNvYE8Eltik';
 let sb=null,sbUser=null;
 const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 async function sbInit(){

@@ -21,3 +21,7 @@ create policy "eigene Exposes" on storage.objects
   for all to authenticated
   using (bucket_id = 'exposes' and (storage.foldername(name))[1] = auth.uid()::text)
   with check (bucket_id = 'exposes' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Rechte (neue Projekte vergeben sie nicht automatisch)
+grant select, insert, update, delete on public.wohnungen to authenticated;
+revoke all on public.wohnungen from anon;
